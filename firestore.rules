@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ─────────────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserData().role == 'admin';
+    }
+
+    // ── Users ────────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow read: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // ── Products ─────────────────────────────────────────────────────────────
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ── Orders ───────────────────────────────────────────────────────────────
+    match /orders/{orderId} {
+      allow read: if isSignedIn() &&
+                    (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ── Cart ─────────────────────────────────────────────────────────────────
+    match /cart/{cartId} {
+      allow read, write: if isSignedIn() &&
+                           resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+
+    // ── Favorites ────────────────────────────────────────────────────────────
+    match /favorites/{favId} {
+      allow read, write: if isSignedIn() &&
+                           resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+
+    // ── Payment Methods ──────────────────────────────────────────────────────
+    match /paymentMethods/{methodId} {
+      allow read, write: if isSignedIn() &&
+                           resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn();
+    }
+  }
+}
